@@ -4981,8 +4981,10 @@ func (s *Server) deployProjectTool(ctx context.Context, args map[string]interfac
 
 	// A deploy whose response is lost may still have started. The key makes
 	// a retry of the same call, by the SDK or by the agent, run it once.
+	// Hash the workspace as the caller gave it, not the resolved UUID: a
+	// numeric id or an omitted workspace can resolve differently on a retry.
 	key, err := s.deployIdempotencyKey("deploy_project", map[string]any{
-		"project": projectID, "workspace": workspaceUUID, "no_cache": noCache,
+		"project": projectID, "workspace": strings.TrimSpace(fmt.Sprint(args["workspace_id"])), "no_cache": noCache,
 	}, deployRetryWindow, force)
 	if err != nil {
 		return nil, err
@@ -5003,7 +5005,7 @@ func (s *Server) deployProjectTool(ctx context.Context, args map[string]interfac
 		return nil, err
 	}
 	if replayedDeploy(resp) {
-		return textResult("Deployment already triggered by an identical deploy_project call in the last 10 minutes; no new deploy was started. If you meant to deploy again, call deploy_project with force set to true."), nil
+		return textResult("Deployment triggered. This request matched an identical recent deploy_project call (possibly a retry of this one), so it ran once rather than twice. Do not retry. Use force only if you want an additional, separate deploy."), nil
 	}
 	return textResult("Deployment triggered successfully"), nil
 }
@@ -5067,7 +5069,10 @@ func (s *Server) deployProjectFromImageTool(ctx context.Context, args map[string
 	}
 	// Same contract as the API's body fingerprint for this route: an
 	// identical request is one deployment, with no time limit of our own.
-	key, err := s.deployIdempotencyKey("deploy_project_from_image", deployReq, 0, req.Force)
+	// Hash the workspace as given (see deploy_project).
+	keyed := *deployReq
+	keyed.WorkspaceUUID = req.WorkspaceID
+	key, err := s.deployIdempotencyKey("deploy_project_from_image", &keyed, 0, req.Force)
 	if err != nil {
 		return nil, err
 	}
@@ -5080,7 +5085,7 @@ func (s *Server) deployProjectFromImageTool(ctx context.Context, args map[string
 	}
 	if replayedDeploy(httpResp) {
 		return jsonResult(map[string]any{
-			"note":   "An identical deploy_project_from_image call already created this deployment; no new one was started. Set force to true to create another.",
+			"note":   "Deployment created. This request matched an identical earlier deploy_project_from_image call (possibly a retry of this one), so it ran once. Do not retry. Use force only if you want an additional, separate deployment.",
 			"result": resp,
 		})
 	}

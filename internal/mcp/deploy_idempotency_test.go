@@ -103,8 +103,8 @@ func TestDeployProjectLostResponseIsRetriedWithoutASecondDeploy(t *testing.T) {
 	if len(api.keys) != 2 || api.keys[0] == "" || api.keys[0] != api.keys[1] {
 		t.Fatalf("keys = %q, want the same non-empty key twice", api.keys)
 	}
-	if !strings.Contains(resultText(t, result), "already triggered") {
-		t.Fatalf("result should say the deploy was already triggered, got %v", result)
+	if text := resultText(t, result); !strings.Contains(text, "Deployment triggered") || !strings.Contains(text, "Do not retry") {
+		t.Fatalf("a deduplicated retry of this call must read as success with no retry, got %v", result)
 	}
 }
 
@@ -125,7 +125,7 @@ func TestDeployProjectAgentRetryAfterErrorDoesNotDeployTwice(t *testing.T) {
 	if api.deploys != 1 {
 		t.Fatalf("deploys = %d, want 1", api.deploys)
 	}
-	if !strings.Contains(resultText(t, result), "force") {
+	if !strings.Contains(resultText(t, result), "ran once") {
 		t.Fatalf("result should explain how to deploy again, got %v", result)
 	}
 }
@@ -209,5 +209,47 @@ func TestDeployProjectFromImageSendsAStableKey(t *testing.T) {
 	k3, _ := s.deployIdempotencyKey("deploy_project_from_image", req, 0, true)
 	if k3 == k1 {
 		t.Fatal("force must produce a new key")
+	}
+}
+
+func TestDeployProjectKeyIgnoresHowTheWorkspaceResolved(t *testing.T) {
+	t.Parallel()
+	// A numeric workspace id resolves to a UUID on the first call, and the
+	// workspace list fails on the retry so it stays "42". The key must not
+	// change, or the retry would deploy again.
+	api := &fakeDeployAPI{}
+	s := newIdempotencyTestServer(t, api, "tok-a")
+	var mu sync.Mutex
+	lists := 0
+	deploy := roundTripperFunc(api.roundTrip)
+	s.client.SetHTTPClient(&http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet && (r.URL.Path == "/workspace" || r.URL.Path == "/workspaces") {
+			mu.Lock()
+			lists++
+			n := lists
+			mu.Unlock()
+			if n == 1 {
+				return jsonHTTPResponse(r, http.StatusOK, `{"data":[{"ID":42,"UUID":"`+idemWorkspaceUUID+`","Name":"ws"}],"success":true}`), nil
+			}
+			return jsonHTTPResponse(r, http.StatusBadRequest, `{"success":false,"message":"list unavailable"}`), nil
+		}
+		return deploy(r)
+	})})
+
+	args := map[string]interface{}{"project_id": idemProjectUUID, "workspace_id": "42"}
+	if _, err := s.deployProjectTool(context.Background(), args); err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	if _, err := s.deployProjectTool(context.Background(), args); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if lists < 2 {
+		t.Skipf("workspace list called %d times; resolution path changed", lists)
+	}
+	if len(api.keys) != 2 || api.keys[0] != api.keys[1] {
+		t.Fatalf("keys changed with workspace resolution: %q", api.keys)
+	}
+	if api.deploys != 1 {
+		t.Fatalf("deploys = %d, want 1", api.deploys)
 	}
 }

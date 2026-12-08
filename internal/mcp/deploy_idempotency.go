@@ -63,6 +63,11 @@ func (s *Server) deployIdempotencyKey(tool string, args any, window time.Duratio
 		h.Write([]byte{0})
 	}
 	if window > 0 {
+		// Windows are aligned to the clock. Without shared state there is
+		// always a boundary: a retry made Δ seconds after the first call gets
+		// a new key with probability Δ/window (about 2% for a 10s retry in a
+		// 10 minute window). SDK retries are not affected: they reuse the key
+		// already on the context.
 		h.Write([]byte(strconv.FormatInt(s.now().UnixNano()/int64(window), 10)))
 	}
 	return "mcp-" + tool + "-" + hex.EncodeToString(h.Sum(nil)[:16]), nil
