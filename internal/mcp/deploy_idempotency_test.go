@@ -253,3 +253,26 @@ func TestDeployProjectKeyIgnoresHowTheWorkspaceResolved(t *testing.T) {
 		t.Fatalf("deploys = %d, want 1", api.deploys)
 	}
 }
+
+func TestDeployProjectKeyUsesTheWorkspaceTheResolverUses(t *testing.T) {
+	t.Parallel()
+	s := &Server{callerID: callerFingerprint("tok-a"), clock: func() time.Time { return time.Date(2026, 12, 8, 10, 1, 0, 0, time.UTC) }}
+	key := func(args map[string]interface{}) string {
+		k, err := s.deployIdempotencyKey("deploy_project", map[string]any{
+			"project": "p", "workspace": optionalWorkspaceIDArg(args), "no_cache": false,
+		}, deployRetryWindow, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	if key(map[string]interface{}{"workspace_uuid": "ws-a"}) == key(map[string]interface{}{"workspace_uuid": "ws-b"}) {
+		t.Error("two workspaces given as workspace_uuid shared a key")
+	}
+	if key(map[string]interface{}{}) != key(map[string]interface{}{"workspace_id": ""}) {
+		t.Error("an omitted workspace and an empty one must share a key")
+	}
+	if key(map[string]interface{}{"workspace_uuid": "ws-a"}) != key(map[string]interface{}{"workspace_id": "ws-a"}) {
+		t.Error("the same workspace under either argument name must share a key")
+	}
+}

@@ -307,8 +307,8 @@ func (s *Server) toolDefinitions() []toolDefinition {
 					"only project_id is required; the control plane fills build, source, network, " +
 					"and env from the stored project). Optional workspace_id scopes the call; " +
 					"no_cache forces a clean rebuild. Safe to retry after an error: an identical " +
-					"call within 10 minutes is deduplicated and reports that the deploy was already " +
-					"triggered; pass force to start a new one.",
+					"call within 10 minutes runs as one deploy, and the result says so. Do not use " +
+					"force to retry; use it only to request an additional, separate deploy.",
 				InputSchema: objectSchema(map[string]interface{}{
 					"project_id":   stringProperty("The project ID or UUID to deploy"),
 					"workspace_id": stringProperty("Optional workspace ID or UUID override"),
@@ -4984,7 +4984,7 @@ func (s *Server) deployProjectTool(ctx context.Context, args map[string]interfac
 	// Hash the workspace as the caller gave it, not the resolved UUID: a
 	// numeric id or an omitted workspace can resolve differently on a retry.
 	key, err := s.deployIdempotencyKey("deploy_project", map[string]any{
-		"project": projectID, "workspace": strings.TrimSpace(fmt.Sprint(args["workspace_id"])), "no_cache": noCache,
+		"project": projectID, "workspace": optionalWorkspaceIDArg(args), "no_cache": noCache,
 	}, deployRetryWindow, force)
 	if err != nil {
 		return nil, err

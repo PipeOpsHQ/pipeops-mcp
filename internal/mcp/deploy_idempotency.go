@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -89,11 +88,8 @@ func replayedDeploy(resp *http.Response) bool {
 // deployStillStarting rewrites the API's 409 for a request that is still
 // running under the same key into guidance the agent can act on.
 func deployStillStarting(err error, what string) error {
-	var apiErr *pipeops.ErrorResponse
-	if errors.As(err, &apiErr) && apiErr.Response != nil &&
-		apiErr.Response.StatusCode == http.StatusConflict &&
-		apiErr.Response.Header.Get(idempotencyStatusHeader) == "processing" {
-		return fmt.Errorf("%s is already being started by an earlier identical call; do not retry it. Check the deployment status instead", what)
+	if pipeops.IsIdempotencyKeyInFlight(err) {
+		return fmt.Errorf("%s is already being started by an earlier identical call; do not retry it and do not use force. Check the deployment status instead", what)
 	}
 	return nil
 }
