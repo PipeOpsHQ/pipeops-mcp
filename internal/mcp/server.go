@@ -18,6 +18,11 @@ import (
 type Server struct {
 	client        *pipeops.Client
 	allowedScopes map[string]struct{}
+	// callerID is a short hash of the API token, so idempotency keys derived
+	// from tool arguments differ between callers.
+	callerID string
+	// clock is replaced in tests; nil means time.Now.
+	clock func() time.Time
 
 	// Analytics session metadata (stdio / long-lived connections).
 	analyticsMu     sync.Mutex
@@ -41,6 +46,7 @@ func NewServer() (*Server, error) {
 	}
 
 	token := resolveAuthToken()
+	callerID := callerFingerprint(token)
 	if token != "" {
 		client.SetToken(token)
 	} else {
@@ -56,6 +62,7 @@ func NewServer() (*Server, error) {
 				return nil, fmt.Errorf("login failed: %w", err)
 			}
 			client.SetToken(resp.Data.Token)
+			callerID = callerFingerprint(resp.Data.Token)
 		} else {
 			// Allow the process to start so MCP handshake / tools/list work
 			// (Grok doctor, clients). API tool calls return 401 until PIPEOPS_TOKEN
@@ -64,7 +71,7 @@ func NewServer() (*Server, error) {
 		}
 	}
 
-	return &Server{client: client}, nil
+	return &Server{client: client, callerID: callerID}, nil
 }
 
 // resolveAuthToken reads PIPEOPS_TOKEN and rejects unexpanded shell/config
@@ -103,7 +110,7 @@ func newServerWithTokenAndScopes(baseURL, token string, scopes []string) (*Serve
 			allowedScopes[scope] = struct{}{}
 		}
 	}
-	return &Server{client: client, allowedScopes: allowedScopes}, nil
+	return &Server{client: client, allowedScopes: allowedScopes, callerID: callerFingerprint(token)}, nil
 }
 
 func (s *Server) toolAllowed(name string) bool {

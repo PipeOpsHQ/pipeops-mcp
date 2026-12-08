@@ -212,6 +212,12 @@ func NewHTTPHandler(config HTTPConfig) (*HTTPHandler, error) {
 		if err != nil {
 			return nil
 		}
+		// Key deploy idempotency to the token the MCP client sent. In bridge
+		// mode the upstream token can be refreshed between a call and its
+		// retry, which would change the key and deploy twice.
+		if fields := strings.Fields(request.Header.Get("Authorization")); len(fields) == 2 {
+			server.callerID = callerFingerprint(fields[1])
+		}
 		return server.newSDKServer()
 	}, &sdkmcp.StreamableHTTPOptions{
 		Stateless:    true,

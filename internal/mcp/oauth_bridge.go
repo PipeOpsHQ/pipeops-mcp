@@ -1059,7 +1059,9 @@ func (b *oauthBridge) exchangeRefreshToken(w http.ResponseWriter, r *http.Reques
 		}
 		record.Scopes = scopes
 	}
-	credential, err = b.ensureLiveConsoleCredential(r.Context(), record, credential)
+	// A renewed credential is stored under the same CredentialID, so only the
+	// error matters here.
+	_, err = b.ensureLiveConsoleCredential(r.Context(), record, credential)
 	if err != nil {
 		if errors.Is(err, errOAuthRecordNotFound) {
 			b.writeTokenError(w, http.StatusBadRequest, "invalid_grant", "PipeOps authorization has expired")
