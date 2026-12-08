@@ -306,11 +306,14 @@ func (s *Server) toolDefinitions() []toolDefinition {
 				Description: "Trigger a deployment for an existing project (prefer-client: " +
 					"only project_id is required; the control plane fills build, source, network, " +
 					"and env from the stored project). Optional workspace_id scopes the call; " +
-					"no_cache forces a clean rebuild.",
+					"no_cache forces a clean rebuild. Safe to retry after an error: an identical " +
+					"call within 10 minutes is deduplicated and reports that the deploy was already " +
+					"triggered; pass force to start a new one.",
 				InputSchema: objectSchema(map[string]interface{}{
 					"project_id":   stringProperty("The project ID or UUID to deploy"),
 					"workspace_id": stringProperty("Optional workspace ID or UUID override"),
 					"no_cache":     booleanProperty("Force a clean rebuild without cached build layers"),
+					"force":        booleanProperty("Start a new deploy even if an identical deploy_project call was made in the last 10 minutes. Leave unset when retrying after an error: the retry is then deduplicated and cannot deploy twice."),
 				}, "project_id"),
 			},
 			handler: s.deployProjectTool,
@@ -611,6 +614,7 @@ func (s *Server) toolDefinitions() []toolDefinition {
 					"environment_id": stringProperty("The environment ID for the project"),
 					"workspace_id":   stringProperty("The workspace ID that owns the deployment"),
 					"preset":         stringProperty("Optional resource preset name"),
+					"force":          booleanProperty("Create a new deployment even if an identical deploy_project_from_image call was already made. Leave unset when retrying after an error: the retry is then deduplicated and cannot create the project twice."),
 				}, "name", "container_image", "port", "vcpu", "memory", "server_id", "environment_id", "workspace_id"),
 			},
 			handler: s.deployProjectFromImageTool,
@@ -3270,6 +3274,7 @@ type deployProjectFromImageArgs struct {
 	EnvironmentID      string                           `json:"environment_id"`
 	WorkspaceID        string                           `json:"workspace_id"`
 	Preset             string                           `json:"preset,omitempty"`
+	Force              bool                             `json:"force,omitempty"`
 }
 
 type createExternalRegistryArgs struct {
@@ -4965,15 +4970,40 @@ func (s *Server) deployProjectTool(ctx context.Context, args map[string]interfac
 		}
 	}
 
-	if _, err := s.client.Projects.Deploy(ctx, projectID, &pipeops.ProjectDeployOptions{
+	force := false
+	if value, ok := args["force"]; ok {
+		var valid bool
+		force, valid = value.(bool)
+		if !valid {
+			return nil, fmt.Errorf("force must be a boolean")
+		}
+	}
+
+	// A deploy whose response is lost may still have started. The key makes
+	// a retry of the same call, by the SDK or by the agent, run it once.
+	key, err := s.deployIdempotencyKey("deploy_project", map[string]any{
+		"project": projectID, "workspace": workspaceUUID, "no_cache": noCache,
+	}, deployRetryWindow, force)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := s.client.Projects.Deploy(withDeployKey(ctx, key), projectID, &pipeops.ProjectDeployOptions{
 		WorkspaceUUID: workspaceUUID,
 		NoCache:       noCache,
-	}); err != nil {
+	})
+	if err != nil {
+		if starting := deployStillStarting(err, "This deploy"); starting != nil {
+			return nil, starting
+		}
 		msg := err.Error()
 		if strings.Contains(strings.ToLower(msg), "cluster") && strings.Contains(strings.ToLower(msg), "not found") {
 			return nil, fmt.Errorf("deploy failed: project cluster is missing or deleted (%s). Re-bind the project to a live server/cluster before redeploying", msg)
 		}
 		return nil, err
+	}
+	if replayedDeploy(resp) {
+		return textResult("Deployment already triggered by an identical deploy_project call in the last 10 minutes; no new deploy was started. If you meant to deploy again, call deploy_project with force set to true."), nil
 	}
 	return textResult("Deployment triggered successfully"), nil
 }
@@ -5017,7 +5047,7 @@ func (s *Server) deployProjectFromImageTool(ctx context.Context, args map[string
 		return nil, err
 	}
 
-	resp, _, err := s.client.Projects.DeployFromImage(ctx, &pipeops.DeployFromImageRequest{
+	deployReq := &pipeops.DeployFromImageRequest{
 		Name:               req.Name,
 		ContainerImage:     req.ContainerImage,
 		ImageTag:           req.ImageTag,
@@ -5034,9 +5064,25 @@ func (s *Server) deployProjectFromImageTool(ctx context.Context, args map[string
 		EnvironmentUUID: req.EnvironmentID,
 		WorkspaceUUID:   workspaceUUID,
 		Preset:          req.Preset,
-	})
+	}
+	// Same contract as the API's body fingerprint for this route: an
+	// identical request is one deployment, with no time limit of our own.
+	key, err := s.deployIdempotencyKey("deploy_project_from_image", deployReq, 0, req.Force)
 	if err != nil {
 		return nil, err
+	}
+	resp, httpResp, err := s.client.Projects.DeployFromImage(withDeployKey(ctx, key), deployReq)
+	if err != nil {
+		if starting := deployStillStarting(err, "This deployment"); starting != nil {
+			return nil, starting
+		}
+		return nil, err
+	}
+	if replayedDeploy(httpResp) {
+		return jsonResult(map[string]any{
+			"note":   "An identical deploy_project_from_image call already created this deployment; no new one was started. Set force to true to create another.",
+			"result": resp,
+		})
 	}
 	return jsonResult(resp)
 }
