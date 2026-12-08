@@ -64,7 +64,12 @@ func newIdempotencyTestServer(t *testing.T, api *fakeDeployAPI, token string) *S
 	if api.done == nil {
 		api.done = map[string]bool{}
 	}
-	client, err := pipeops.NewClient("https://api.pipeops.test", pipeops.WithMaxRetries(3))
+	client, err := pipeops.NewClient("https://api.pipeops.test", pipeops.WithRetryConfig(&pipeops.RetryConfig{
+		MaxRetries:   3,
+		RetryWaitMin: time.Millisecond,
+		RetryWaitMax: 2 * time.Millisecond,
+		InFlightWait: time.Second,
+	}))
 	if err != nil {
 		t.Fatalf("NewClient error: %v", err)
 	}
