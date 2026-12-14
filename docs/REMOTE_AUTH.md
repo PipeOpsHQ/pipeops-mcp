@@ -229,7 +229,10 @@ go build ./cmd/pipeops-mcp-server
 
 Then connect one OAuth client end to end, sign in through Console, request only `api:read`, and verify
 that list/get tools appear while create/update/delete/deploy tools do not. Repeat
-with `api:write` and verify the full tool surface. Finally, revoke the bridge
+with `api:read api:write` and verify that project and deployment mutators
+appear but account-administration tools (for example `delete_workspace`,
+`create_service_account_token`, `exec_in_sandbox`) do not. Repeat with
+`api:read api:write api:admin` and verify the full tool surface. Finally, revoke the bridge
 OAuth token and end the underlying PipeOps session independently; confirm both
 paths stop authorizing requests.
 
