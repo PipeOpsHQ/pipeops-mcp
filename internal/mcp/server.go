@@ -117,6 +117,12 @@ func (s *Server) toolAllowed(name string) bool {
 	if s.allowedScopes == nil {
 		return true
 	}
+	// Account administration needs its own grant: api:write covers
+	// projects and deployments only, which is all its consent text says.
+	if toolNeedsAdminScope(name) {
+		_, adminAllowed := s.allowedScopes[scopeAdmin]
+		return adminAllowed
+	}
 	annotations := annotationsForTool(name)
 	if annotations.ReadOnlyHint {
 		_, readAllowed := s.allowedScopes["api:read"]

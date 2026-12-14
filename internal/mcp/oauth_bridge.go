@@ -1765,7 +1765,9 @@ func consentScopeLines(scopes []string) []string {
 		case "api:read":
 			lines = append(lines, "Read projects, deployments, and account data (api:read)")
 		case "api:write":
-			lines = append(lines, "Create, change, and delete projects and deployments (api:write)")
+			lines = append(lines, "Create, change, deploy, and delete projects, add-ons, environments, volumes, GitOps apps, project groups and sandboxes (api:write)")
+		case "api:admin":
+			lines = append(lines, "Administer your account: workspaces, team members and roles, billing and payment cards, service-account tokens, container registry credentials, linked Git providers, and running commands in or reading files from sandboxes (api:admin)")
 		default:
 			lines = append(lines, scope)
 		}

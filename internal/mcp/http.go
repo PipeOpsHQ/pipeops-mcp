@@ -286,13 +286,23 @@ func withHTTPDefaults(config HTTPConfig) HTTPConfig {
 
 func defaultMCPScopes() []string {
 	return []string{
-		"api:read",
-		"api:write",
+		scopeRead,
+		scopeWrite,
+		scopeAdmin,
 	}
 }
 
+// defaultChallengeScope is the scope a client is told to request when it
+// names none. Administration is never requested by default: a client must
+// ask for api:admin explicitly, and the consent page then lists it.
 func defaultChallengeScope(scopes []string) string {
-	return strings.Join(normalizedScopes(scopes), " ")
+	out := make([]string, 0, len(scopes))
+	for _, scope := range normalizedScopes(scopes) {
+		if scope != scopeAdmin {
+			out = append(out, scope)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func validateAbsoluteURL(name, value string) (*url.URL, error) {
