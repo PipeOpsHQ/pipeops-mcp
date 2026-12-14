@@ -126,15 +126,18 @@ credentials using AES-256-GCM before writing them to the configured store.
 OAuth access, refresh, and authorization codes are stored under SHA-256 lookup
 keys, so their plaintext values are not used as database keys.
 
-The bridge exposes two scopes:
+The bridge exposes three scopes:
 
 - `api:read` exposes only tools annotated as read-only.
 - `api:write` exposes read and mutating tools for projects, deployments,
   add-ons, environments, volumes, GitOps apps, project groups and sandboxes.
 - `api:admin` is needed, in addition, for account administration: creating,
   changing or deleting workspaces, team membership and roles, billing and
-  cards, service-account tokens, linking Git providers, and running commands
-  in sandboxes (`exec_in_sandbox`, `create_sandbox_session`). Clients are not
+  cards, service-account tokens, external registry credentials
+  (`create_external_registry`, `delete_external_registry`), linking Git
+  providers, and running commands in or reading files from sandboxes
+  (`exec_in_sandbox`, `create_sandbox_session`, `list_sandbox_files`,
+  `read_sandbox_file`). Clients are not
   asked for it by default; they must request it, and the consent page lists it.
 
 The upstream PipeOps user session remains the final authority. An OAuth grant

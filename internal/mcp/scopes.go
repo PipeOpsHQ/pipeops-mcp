@@ -4,8 +4,9 @@ const (
 	scopeRead  = "api:read"
 	scopeWrite = "api:write"
 	// scopeAdmin covers account administration: workspaces, team
-	// membership, billing, service-account tokens and running commands in
-	// sandboxes. An api:write grant does not include it.
+	// membership, billing, service-account tokens, registry credentials, and
+	// running commands in or reading files from sandboxes. An api:write grant
+	// does not include it.
 	scopeAdmin = "api:admin"
 )
 
@@ -38,9 +39,14 @@ var adminScopeTools = map[string]struct{}{
 	"update_service_account_token": {},
 	"revoke_service_account_token": {},
 	"link_vcs_provider":            {},
+	// Registry credentials (username and password or access token)
+	"create_external_registry": {},
+	"delete_external_registry": {},
 	// Arbitrary commands and files in a sandbox
 	"exec_in_sandbox":        {},
 	"create_sandbox_session": {},
+	"list_sandbox_files":     {},
+	"read_sandbox_file":      {},
 }
 
 func toolNeedsAdminScope(name string) bool {
