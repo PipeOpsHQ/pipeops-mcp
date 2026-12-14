@@ -129,7 +129,13 @@ keys, so their plaintext values are not used as database keys.
 The bridge exposes two scopes:
 
 - `api:read` exposes only tools annotated as read-only.
-- `api:write` exposes read and mutating tools.
+- `api:write` exposes read and mutating tools for projects, deployments,
+  add-ons, environments, volumes, GitOps apps, project groups and sandboxes.
+- `api:admin` is needed, in addition, for account administration: creating,
+  changing or deleting workspaces, team membership and roles, billing and
+  cards, service-account tokens, linking Git providers, and running commands
+  in sandboxes (`exec_in_sandbox`, `create_sandbox_session`). Clients are not
+  asked for it by default; they must request it, and the consent page lists it.
 
 The upstream PipeOps user session remains the final authority. An OAuth grant
 cannot grant tools outside its MCP scope. When that session has ended and the

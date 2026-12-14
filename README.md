@@ -85,7 +85,7 @@ Hosted transport configuration:
 - `PIPEOPS_OAUTH_ISSUER` optionally overrides the bridge issuer and is required in `external` mode
 - `PIPEOPS_OAUTH_REDIRECT_ALLOW_HOSTS` adds extra HTTPS hosts that may receive authorization codes
 - `PIPEOPS_OAUTH_REDIRECT_ALLOW_URIS` adds exact extra HTTPS redirect URIs
-- `PIPEOPS_MCP_SCOPES` optionally overrides the comma-separated scopes (defaults to `api:read,api:write`)
+- `PIPEOPS_MCP_SCOPES` optionally overrides the comma-separated scopes (defaults to `api:read,api:write,api:admin`; OAuth clients get `api:admin` only when they request it explicitly)
 - `PIPEOPS_CONSOLE_OAUTH_URL` optionally overrides the Console URL (defaults to `https://console.pipeops.io`)
 - `PIPEOPS_CONSOLE_OAUTH_CLIENT_ID` optionally overrides the Console public OAuth client (defaults to `pipeops_public_client`)
 - `PIPEOPS_CONSOLE_OAUTH_SCOPES` optionally overrides the Console scopes (defaults to `openid,profile,email`)
